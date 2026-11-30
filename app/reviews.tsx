@@ -10,7 +10,7 @@ import { z } from 'zod';
 import ReviewJar from './review-jar';
 import ReviewStatus from './review-status';
 import ReviewVerification, {
-  type ReviewVerificationState,
+  useReviewVerification,
 } from './review-verification';
 
 import {
@@ -59,37 +59,34 @@ export default function Reviews() {
   const rating = ratingField.value;
   const [hovered, setHovered] = useState(0);
   const [formError, setFormError] = useState('');
-  const [verification, setVerification] = useState<ReviewVerificationState>({
-    token: '',
-  });
-  const [verificationVersion, setVerificationVersion] = useState(0);
+  const verification = useReviewVerification();
 
   const saving = useRef(false);
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     // Lock before async schema validation, so rapid submissions cannot overlap.
-    if (saving.current || !reviewsConfigured) return;
+    if (saving.current || !reviewsConfigured || !verification.getToken())
+      return;
     saving.current = true;
     try {
-      await handleSubmit(save, () =>
-        setFormError(
-          'Please add your name and a few words about your cookies.',
-        ),
-      )(event);
+      await handleSubmit(save, () => {
+        if (verification.getToken())
+          setFormError(
+            'Please add your name and a few words about your cookies.',
+          );
+      })(event);
     } finally {
       saving.current = false;
     }
   }
 
   async function save(input: ReviewInput) {
-    if (!verification.token) {
-      setFormError('Please complete verification before sharing.');
-      return;
-    }
+    const token = verification.getToken();
+    if (!token) return;
     setFormError('');
     try {
-      const saved = await saveReview(input, verification.token);
+      const saved = await saveReview(input, token);
       // Publish only the confirmed server result; do not spend another GET quota.
       await mutate(
         (current) =>
@@ -102,15 +99,17 @@ export default function Reviews() {
       reset();
       setHovered(0);
     } catch (error) {
+      if (error instanceof ReviewError && error.status === 403) {
+        verification.onChange({ status: 'failed' });
+        return;
+      }
       setFormError(
-        error instanceof ReviewError && [403, 409, 429].includes(error.status)
+        error instanceof ReviewError && [409, 429].includes(error.status)
           ? error.message
           : 'We couldn’t confirm your review was saved. Please refresh to check before trying again.',
       );
-    } finally {
-      setVerification({ token: '' });
-      setVerificationVersion((v) => v + 1);
     }
+    verification.renew();
   }
 
   return (
@@ -190,21 +189,25 @@ export default function Reviews() {
               required
             />
           </label>
-          {reviewsConfigured && (
+          {reviewsConfigured && verification.status !== 'failed' && (
             <ReviewVerification
-              key={verificationVersion}
-              onChange={setVerification}
+              key={verification.version}
+              onChange={verification.onChange}
             />
           )}
           <button
             className="button button-dark"
             type="submit"
-            disabled={submitting || !reviewsConfigured || !verification.token}
+            disabled={
+              submitting ||
+              !reviewsConfigured ||
+              verification.status !== 'verified'
+            }
           >
             {submitting ? 'Sharing…' : 'Share a little love'}{' '}
             <ArrowUpRight size={17} aria-hidden="true" />
           </button>
-          <ReviewStatus error={formError || verification.error} />
+          <ReviewStatus error={formError} />
           <p className="review-storage-note">
             {reviewsConfigured
               ? 'Your name, rating, and review will be visible to everyone.'

@@ -70,16 +70,13 @@ test('surfaces database failures and malformed responses', async () => {
   await assert.rejects(saveReview(row, 'challenge'), /Unexpected save/);
 });
 
-test('verification rejections ask the customer to verify again', async () => {
+test('verification rejections expose only a generic error and its status', async () => {
   mock.method(globalThis, 'fetch', async () =>
     Response.json({ message: 'private verification detail' }, { status: 403 }),
   );
   await assert.rejects(
     saveReview(row, 'rejected-challenge'),
-    (error) =>
-      error.status === 403 &&
-      /Verification failed/.test(error.message) &&
-      !error.message.includes('private'),
+    (error) => error.status === 403 && error.message === 'Verification failed.',
   );
 });
 

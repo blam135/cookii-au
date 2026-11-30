@@ -12,11 +12,26 @@ const demoText = 'A review used only by the isolated browser tests.';
 const sampleName = 'Sample customer';
 const sampleText = 'Sample review for isolated UI checks.';
 
+type ChallengeEvent =
+  | 'before-interactive'
+  | 'expired'
+  | 'error'
+  | 'timeout'
+  | 'unsupported';
+declare global {
+  interface Window {
+    __reviewVerification: { callback: (token: string) => void } & Record<
+      `${ChallengeEvent}-callback`,
+      () => void
+    >;
+  }
+}
+
 async function setup(
   page: Page,
   options: {
     blocked?: boolean;
-    rejected?: boolean;
+    firstSaveError?: 403 | 429;
     loadFailed?: boolean;
     pendingLoad?: Promise<void>;
     pendingSave?: Promise<void>;
@@ -40,9 +55,9 @@ async function setup(
     if (route.request().method() === 'POST') {
       submissions++;
       if (options.pendingSave) await options.pendingSave;
-      if (options.rejected)
+      if (submissions === 1 && options.firstSaveError)
         return route.fulfill({
-          status: 403,
+          status: options.firstSaveError,
           json: { message: 'Private upstream detail' },
         });
       const { name, rating, text } = route.request().postDataJSON();
@@ -94,22 +109,20 @@ async function fill(page: Page) {
 
 async function verify(
   page: Page,
-  event: 'success' | 'error' | 'expired' = 'success',
+  event: 'success' | ChallengeEvent = 'success',
 ) {
   await page.evaluate((event) => {
-    const callbacks = (
-      window as unknown as Window & {
-        __reviewVerification: {
-          callback: (token: string) => void;
-          'error-callback': () => void;
-          'expired-callback': () => void;
-        };
-      }
-    ).__reviewVerification;
+    const callbacks = window.__reviewVerification;
     if (event === 'success') callbacks.callback('test-only-token');
-    else if (event === 'error') callbacks['error-callback']();
-    else callbacks['expired-callback']();
+    else callbacks[`${event}-callback`]();
   }, event);
+}
+
+async function requestSubmit(page: Page) {
+  await page.locator('.review-form').evaluate(async (form: HTMLFormElement) => {
+    form.requestSubmit();
+    await new Promise(requestAnimationFrame);
+  });
 }
 
 test('loads reviews and blocks submission until verification completes', async ({
@@ -140,12 +153,29 @@ test('loads reviews and blocks submission until verification completes', async (
   expect(submissions()).toBe(0);
 });
 
+test('submitting while verification is pending leaves no warning beside a later success', async ({
+  page,
+}) => {
+  const submissions = await setup(page);
+  await fill(page);
+  const share = page.getByRole('button', { name: /Share a little love/ });
+  await expect(share).toBeDisabled();
+  await requestSubmit(page);
+  await verify(page);
+  await expect(share).toBeEnabled();
+  await expect(page.locator('.review-status')).toBeEmpty();
+  expect(submissions()).toBe(0);
+});
+
 test('publishes a review through the form and loads it after refresh', async ({
   page,
 }) => {
   const submissions = await setup(page);
   await fill(page);
   await verify(page);
+  const firstWidget = await page.evaluateHandle(
+    () => window.__reviewVerification,
+  );
   await page.getByRole('button', { name: /Share a little love/ }).click();
   await expect(page.getByRole('textbox', { name: 'Your name' })).toHaveValue(
     '',
@@ -156,6 +186,7 @@ test('publishes a review through the form and loads it after refresh', async ({
   expect(submissions()).toBe(1);
   const formStatus = page.locator('.review-form').getByRole('status');
   await expect(formStatus).toBeHidden();
+  await firstWidget.evaluate((widget) => widget.callback('consumed-token'));
   await expect(
     page.getByRole('button', { name: /Share a little love/ }),
   ).toBeDisabled();
@@ -310,72 +341,145 @@ test('the empty jar opens with reduced motion and fills after the first review',
   ).toBeVisible();
 });
 
-test('a blocked verification script displays a useful error', async ({
+test('a blocked verification script quietly disables sharing and preserves the draft', async ({
   page,
 }) => {
-  await setup(page, { blocked: true });
-  await expect(page.locator('.review-status')).toContainText(
-    'We couldn’t load the verification.',
+  const blocked = page.waitForEvent('requestfailed', (request) =>
+    request.url().startsWith('https://challenges.cloudflare.com/'),
   );
-  await expect(
-    page.getByRole('button', { name: /Share a little love/ }),
-  ).toBeDisabled();
-});
-
-test('challenge failure is visible and keeps the form', async ({ page }) => {
-  await setup(page);
+  const submissions = await setup(page, { blocked: true });
+  await blocked;
   await fill(page);
-  await verify(page, 'error');
-  await expect(page.locator('.review-status')).toContainText(
-    'Verification failed.',
-  );
-  await expect(page.getByRole('textbox', { name: 'Your name' })).toHaveValue(
-    demoName,
-  );
-  await expect(
-    page.getByRole('button', { name: /Share a little love/ }),
-  ).toBeDisabled();
-});
-
-test('renewing expired verification on window focus enables sharing without a second status', async ({
-  page,
-}) => {
-  await setup(page);
-  const share = page.getByRole('button', { name: /Share a little love/ });
-  const formStatus = page.locator('.review-form').getByRole('status');
-  await verify(page);
-  await expect(share).toBeEnabled();
-  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-  await verify(page, 'expired');
-  await expect(
-    formStatus.filter({ hasText: 'Verification expired.' }),
-  ).toBeVisible();
-  await expect(share).toBeDisabled();
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await verify(page);
-  await expect(share).toBeEnabled();
-  await expect(formStatus.filter({ hasText: /\S/ })).toHaveCount(0);
-});
-
-test('a server verification rejection asks for a fresh challenge without losing input', async ({
-  page,
-}) => {
-  await setup(page, { rejected: true });
-  await fill(page);
-  await verify(page);
-  await page.getByRole('button', { name: /Share a little love/ }).click();
-  await expect(page.locator('.review-status')).toContainText(
-    'Verification failed. Please verify again',
-  );
+  await requestSubmit(page);
+  await expect(page.getByLabel('Spam verification')).toHaveCount(0);
+  await expect(page.locator('.review-status')).toBeEmpty();
   await expect(
     page.getByRole('textbox', { name: 'Your cookie moment' }),
   ).toHaveValue(demoText);
   await expect(
     page.getByRole('button', { name: /Share a little love/ }),
   ).toBeDisabled();
-  await expect(page.locator('.review-status')).not.toContainText(
-    'Private upstream detail',
+  expect(submissions()).toBe(0);
+});
+
+for (const event of ['error', 'timeout', 'unsupported'] as const) {
+  test(`a Turnstile ${event} keeps Share grey even after a late success`, async ({
+    page,
+  }) => {
+    const submissions = await setup(page);
+    const share = page.getByRole('button', { name: /Share a little love/ });
+    await expect(share).toBeDisabled();
+    const grey = await share.evaluate(
+      (button) => getComputedStyle(button).backgroundColor,
+    );
+    await fill(page);
+    await verify(page);
+    await expect(share).toBeEnabled();
+    await expect(share).not.toHaveCSS('background-color', grey);
+    await verify(page, event);
+    await expect(page.getByLabel('Spam verification')).toHaveCount(0);
+    await verify(page, 'expired');
+    await verify(page);
+    await requestSubmit(page);
+    await expect(share).toBeDisabled();
+    await expect(share).toHaveCSS('background-color', grey);
+    await expect(page.locator('.review-status')).toBeEmpty();
+    await expect(page.getByRole('textbox', { name: 'Your name' })).toHaveValue(
+      demoName,
+    );
+    await expect(
+      page.getByRole('textbox', { name: 'Your cookie moment' }),
+    ).toHaveValue(demoText);
+    expect(submissions()).toBe(0);
+  });
+}
+
+test('failure during form validation cannot submit a stale token', async ({
+  page,
+}) => {
+  const submissions = await setup(page);
+  await fill(page);
+  await verify(page);
+  const share = page.getByRole('button', { name: /Share a little love/ });
+  await expect(share).toBeEnabled();
+  await page.locator('.review-form').evaluate((form: HTMLFormElement) => {
+    form.requestSubmit();
+    window.__reviewVerification['error-callback']();
+  });
+  await expect(page.getByLabel('Spam verification')).toHaveCount(0);
+  await expect(share).toBeDisabled();
+  await expect(page.locator('.review-status')).toBeEmpty();
+  await expect(page.getByRole('textbox', { name: 'Your name' })).toHaveValue(
+    demoName,
   );
+  expect(submissions()).toBe(0);
+});
+
+test('renewing expired verification on window focus enables sharing without a second status', async ({
+  page,
+}) => {
+  const submissions = await setup(page);
+  await fill(page);
+  const share = page.getByRole('button', { name: /Share a little love/ });
+  const formStatus = page.locator('.review-form').getByRole('status');
+  await verify(page);
+  await expect(share).toBeEnabled();
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await verify(page, 'expired');
+  await expect(share).toBeDisabled();
+  await requestSubmit(page);
+  await expect(formStatus).toBeHidden();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await verify(page, 'before-interactive');
+  await expect(share).toBeDisabled();
+  await verify(page);
+  await expect(share).toBeEnabled();
+  await expect(formStatus).toBeHidden();
+  expect(submissions()).toBe(0);
+});
+
+test('a server verification rejection disables sharing for the rest of the page visit', async ({
+  page,
+}) => {
+  const submissions = await setup(page, { firstSaveError: 403 });
+  await fill(page);
+  await verify(page);
+  const share = page.getByRole('button', { name: /Share a little love/ });
+  await share.click();
+  await expect(page.getByLabel('Spam verification')).toHaveCount(0);
+  await verify(page);
+  await requestSubmit(page);
+  await expect(share).toBeDisabled();
+  await expect(page.locator('.review-status')).toBeEmpty();
+  await expect(
+    page.getByRole('textbox', { name: 'Your cookie moment' }),
+  ).toHaveValue(demoText);
+  expect(submissions()).toBe(1);
+  await page.reload();
+  await page.waitForFunction(() => '__reviewVerification' in window);
+  await expect(share).toBeDisabled();
+  await verify(page);
+  await expect(share).toBeEnabled();
+});
+
+test('a rate limit keeps its message and accepts a fresh verification for another attempt', async ({
+  page,
+}) => {
+  const submissions = await setup(page, { firstSaveError: 429 });
+  await fill(page);
+  await verify(page);
+  const share = page.getByRole('button', { name: /Share a little love/ });
+  await share.click();
+  await expect(page.locator('.review-status')).toContainText(
+    'Too many reviews',
+  );
+  await expect(share).toBeDisabled();
+  await verify(page);
+  await share.click();
+  await expect(page.getByRole('textbox', { name: 'Your name' })).toHaveValue(
+    '',
+  );
+  expect(submissions()).toBe(2);
 });
 
 test('verification fits the form as the review layout changes columns', async ({
@@ -383,10 +487,13 @@ test('verification fits the form as the review layout changes columns', async ({
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await setup(page);
-  await verify(page, 'error');
+  await fill(page);
+  await page.getByRole('textbox', { name: 'Your name' }).fill('   ');
+  await verify(page);
+  await page.getByRole('button', { name: /Share a little love/ }).click();
   const widget = page.getByLabel('Spam verification');
   const status = page.locator('.review-status');
-  await expect(status).toContainText('Verification failed.');
+  await expect(status).toContainText('Please add your name');
   for (const width of [320, 390, 900, 901, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     const [form, heading, jar, field, verification, notice] = await Promise.all(
