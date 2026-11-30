@@ -22,7 +22,7 @@ export class ReviewError extends Error {
       status === 429
         ? 'Too many reviews right now. Please try again later.'
         : status === 403
-          ? 'Verification failed. Please verify again and try submitting your review.'
+          ? 'Verification failed.'
           : status === 409
             ? 'This review has already been submitted.'
             : 'Unable to access reviews.',

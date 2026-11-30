@@ -50,7 +50,7 @@ This flag controls visibility for every visitor. Backend access and writes remai
 
 Set `NEXT_PUBLIC_REVIEWS_API_URL` to the backend base URL, `https://api.cookii-au.workers.dev`; the application appends `/reviews`. A trailing slash is accepted.
 
-Without configuration, submissions remain disabled. Failed submissions preserve the form. Run `pnpm test:all` for client and backend regression tests, and `pnpm run build` for the static export with hash-based CSP.
+Without configuration, submissions remain disabled. The Share button stays disabled while Turnstile loads or renews an expired token. A failed verification in the browser or on the Worker disables sharing until the page reloads. Failed submissions preserve the form. Run `pnpm test:all` for client and backend regression tests, and `pnpm run build` for the static export with hash-based CSP.
 
 ## Testing
 
