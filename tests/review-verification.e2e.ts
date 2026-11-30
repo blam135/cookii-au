@@ -191,7 +191,7 @@ test('publishes a review through the form and loads it after refresh', async ({
 });
 
 for (const width of [390, 1440]) {
-  test(`reviews scroll independently of the page at ${width}px`, async ({
+  test(`reviews scroll independently and hide the idle scrollbar at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -200,6 +200,8 @@ for (const width of [390, 1440]) {
     await verify(page);
     const reviews = customerReviews(page);
     const lastReview = reviews.getByText('Customer 20');
+    const hidden = 'rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)';
+    const visible = 'rgb(125, 114, 102) rgba(0, 0, 0, 0)';
     await expect(reviews.getByRole('article')).toHaveCount(20);
     await page.getByRole('button', { name: /Share a little love/ }).focus();
     await page.keyboard.press('Tab');
@@ -210,16 +212,23 @@ for (const width of [390, 1440]) {
     await expect(lastReview).not.toBeInViewport();
     const pageScroll = await page.evaluate(() => window.scrollY);
     await reviews.hover();
+    await expect(reviews).toHaveCSS('scrollbar-color', hidden);
     await page.mouse.wheel(0, 240);
+    await expect(reviews).toHaveCSS('scrollbar-color', visible);
     await expect
       .poll(() => reviews.evaluate((list) => list.scrollTop))
       .toBeGreaterThan(0);
+    await expect(reviews).toHaveCSS('scrollbar-color', hidden);
     await page.keyboard.press('End');
+    await expect(reviews).toHaveCSS('scrollbar-color', visible);
     await expect(lastReview).toBeInViewport();
     expect(await page.evaluate(() => window.scrollY)).toBe(pageScroll);
     expect(
       await reviews.evaluate((list) => list.scrollWidth - list.clientWidth),
     ).toBe(0);
+    await expect(reviews).toHaveCSS('scrollbar-color', hidden);
+    await page.emulateMedia({ forcedColors: 'active' });
+    await expect(reviews).toHaveCSS('scrollbar-color', 'auto');
   });
 }
 

@@ -216,7 +216,8 @@ footer > a:last-child { justify-self: end; font-family: var(--font-mono); font-s
 .review-form h3, .review-panel h3 { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: clamp(2.1rem, 4vw, 2.6rem); line-height: 1.1; letter-spacing: -.04em; }
 .review-form h3 { padding-right: 2rem; }
 .review-panel { grid-area: list; display: flex; flex-direction: column; gap: 1.5rem; }
-.review-list { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; scrollbar-color: #7d7266 transparent; overflow-wrap: anywhere; }
+.review-list { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; scrollbar-color: transparent transparent; overflow-wrap: anywhere; transition: scrollbar-color 160ms ease-out; }
+.review-list[data-scrolling] { scrollbar-color: #7d7266 transparent; transition-duration: 0s; }
 .review-list:focus-visible { outline: 2px solid var(--cocoa); outline-offset: 3px; }
 .review-list > :is(p, output) { margin: 0; color: #62594e; line-height: 1.55; }
 .review-card + .review-card { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid #c5af9b; }
