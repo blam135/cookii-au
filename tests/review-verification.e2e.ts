@@ -45,7 +45,7 @@ async function setup(
           id: `sample-${index + 1}`,
           name: `Customer ${index + 1}`,
           rating: 4,
-          text: 'A full-length review should still fit inside the wrapper. '
+          text: 'A full-length customer review should fit within the list. '
             .repeat(8)
             .slice(0, 400),
         },
@@ -93,11 +93,8 @@ async function setup(
   return () => submissions;
 }
 
-async function openJar(page: Page) {
-  await page.getByRole('button', { name: 'Open the cookie jar' }).click();
-  const dialog = page.getByRole('dialog', { name: 'The cookie jar' });
-  await expect(dialog).toBeVisible();
-  return dialog;
+function customerReviews(page: Page) {
+  return page.getByRole('region', { name: 'Customer reviews' });
 }
 
 async function fill(page: Page) {
@@ -129,16 +126,10 @@ test('loads reviews and blocks submission until verification completes', async (
   page,
 }) => {
   const submissions = await setup(page);
-  const trigger = page.getByRole('button', { name: 'Open the cookie jar' });
-  await expect(page.getByRole('dialog')).toBeHidden();
-  const dialog = await openJar(page);
-  const review = dialog.getByRole('article');
+  const review = customerReviews(page).getByRole('article');
   await expect(review.getByText(sampleText, { exact: false })).toBeVisible();
   await expect(review.getByText(sampleName)).toBeVisible();
   await expect(review).toMatchAriaSnapshot('- text: 5 out of 5 stars');
-  await dialog.getByRole('button', { name: 'Close cookie jar' }).click();
-  await expect(dialog).toBeHidden();
-  await expect(trigger).toBeFocused();
   await fill(page);
   await expect(
     page.getByRole('button', { name: /Share a little love/ }),
@@ -180,9 +171,8 @@ test('publishes a review through the form and loads it after refresh', async ({
   await expect(page.getByRole('textbox', { name: 'Your name' })).toHaveValue(
     '',
   );
-  const dialog = await openJar(page);
-  await expect(dialog.getByText(demoName)).toBeVisible();
-  await dialog.getByRole('button', { name: 'Close cookie jar' }).click();
+  const reviews = customerReviews(page);
+  await expect(reviews.getByText(demoName)).toBeVisible();
   expect(submissions()).toBe(1);
   const formStatus = page.locator('.review-form').getByRole('status');
   await expect(formStatus).toBeHidden();
@@ -197,148 +187,57 @@ test('publishes a review through the form and loads it after refresh', async ({
   ).toBeEnabled();
   await expect(formStatus).toBeHidden();
   await page.reload();
-  const reloadedDialog = await openJar(page);
-  await expect(reloadedDialog.getByText(demoName)).toBeVisible();
+  await expect(reviews.getByText(demoName)).toBeVisible();
 });
 
-test('scrolls wrapped reviews in the jar on mobile and closes with Escape', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await setup(page, { reviewCount: 12 });
-  const dialog = await openJar(page);
-  const close = dialog.getByRole('button', { name: 'Close cookie jar' });
-  const reviews = dialog.getByRole('region', { name: 'Customer reviews' });
-  const lastReview = reviews.getByText('Customer 12');
-  await expect(reviews.getByRole('article')).toHaveCount(12);
-  await expect(lastReview).not.toBeInViewport();
-  await expect(close).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(reviews).toBeFocused();
-  const pageScroll = await page.evaluate(() => window.scrollY);
-  await page.keyboard.press('End');
-  await expect(lastReview).toBeInViewport();
-  await expect(close).toBeInViewport();
-  expect(await page.evaluate(() => window.scrollY)).toBe(pageScroll);
-  expect(
-    await reviews.evaluate((element) => element.scrollWidth),
-  ).toBeLessThanOrEqual(
-    await reviews.evaluate((element) => element.clientWidth),
-  );
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-  await expect(
-    page.getByRole('button', { name: 'Open the cookie jar' }),
-  ).toBeFocused();
-});
-
-test('short and full-length reviews have the same round cookie', async ({
-  page,
-}) => {
-  await setup(page, { reviewCount: 2 });
-  const dialog = await openJar(page);
-  const photos = await dialog.getByRole('article').evaluateAll((cards) =>
-    cards.map((card) => {
-      const photo = getComputedStyle(card, '::before');
-      return {
-        width: parseFloat(photo.width),
-        height: parseFloat(photo.height),
-      };
-    }),
-  );
-  expect(photos).toHaveLength(2);
-  expect(photos[0].width).toBeGreaterThan(0);
-  expect(photos[0].height).toBeCloseTo(photos[0].width, 0);
-  expect(photos[1]).toEqual(photos[0]);
-});
-
-test('the jar, its opening and the review bands share one cookie PNG', async ({
-  page,
-}) => {
-  const downloads: string[] = [];
-  page.on('request', (request) => {
-    if (
-      /\/review-cookie(?:\.[^/]+)?\.png$/.test(new URL(request.url()).pathname)
-    )
-      downloads.push(request.url());
+for (const width of [390, 1440]) {
+  test(`reviews scroll independently of the page at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await setup(page, { reviewCount: 20 });
+    await verify(page);
+    const reviews = customerReviews(page);
+    const lastReview = reviews.getByText('Customer 20');
+    await expect(reviews.getByRole('article')).toHaveCount(20);
+    await page.getByRole('button', { name: /Share a little love/ }).focus();
+    await page.keyboard.press('Tab');
+    await expect(reviews).toBeFocused();
+    await reviews.evaluate((list) =>
+      list.scrollIntoView({ block: 'center', behavior: 'instant' }),
+    );
+    await expect(lastReview).not.toBeInViewport();
+    const pageScroll = await page.evaluate(() => window.scrollY);
+    await reviews.hover();
+    await page.mouse.wheel(0, 240);
+    await expect
+      .poll(() => reviews.evaluate((list) => list.scrollTop))
+      .toBeGreaterThan(0);
+    await page.keyboard.press('End');
+    await expect(lastReview).toBeInViewport();
+    expect(await page.evaluate(() => window.scrollY)).toBe(pageScroll);
+    expect(
+      await reviews.evaluate((list) => list.scrollWidth - list.clientWidth),
+    ).toBe(0);
   });
-  await setup(page, { reviewCount: 2 });
-  const trigger = page.getByRole('button', { name: 'Open the cookie jar' });
-  const dialog = await openJar(page);
-  const image = await dialog
-    .getByRole('article')
-    .first()
-    .evaluate((card) => getComputedStyle(card, '::before').backgroundImage);
-  await expect.poll(() => downloads).toHaveLength(1);
-  expect(image).toBe(`url("${downloads[0]}")`);
-  for (const glass of [
-    trigger.locator('[data-view="side"]'),
-    trigger.locator('[data-view="top"]'),
-    dialog.locator(':scope > [data-view="top"]'),
-  ]) {
-    const layers = await glass
-      .locator(':scope > span > span')
-      .evaluateAll((cookies) =>
-        cookies.map((cookie) => getComputedStyle(cookie).backgroundImage),
-      );
-    expect(layers.length).toBeGreaterThan(1);
-    expect(new Set(layers)).toEqual(new Set([image]));
-  }
-});
+}
 
-test('hover lifts the lid and the jar can be dismissed and reopened during entry', async ({
+test('an empty list shows the invitation and displays the first submitted review inline', async ({
   page,
 }) => {
-  await setup(page);
-  const trigger = page.getByRole('button', { name: 'Open the cookie jar' });
-  const lid = trigger.locator('img[src*="jar-lid"]');
-  await trigger.scrollIntoViewIfNeeded();
-  await expect(lid).toHaveCSS('transform', 'none');
-  await trigger.hover();
-  await expect
-    .poll(() =>
-      lid.evaluate(
-        (image) => new DOMMatrixReadOnly(getComputedStyle(image).transform).m42,
-      ),
-    )
-    .toBeLessThan(-10);
-
-  const dialog = await openJar(page);
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-  await expect(trigger).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(dialog.getByText(sampleName)).toBeVisible();
-  await dialog.getByRole('button', { name: 'Close cookie jar' }).click();
-  await expect(trigger).toBeFocused();
-});
-
-test('the empty jar opens with reduced motion and fills after the first review', async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await setup(page, { reviewCount: 0 });
-  const trigger = page.getByRole('button', { name: 'Open the cookie jar' });
-  const sideCookies = trigger.locator('[data-view="side"] > span > span');
-  await expect(sideCookies).toHaveCount(0);
-  const dialog = await openJar(page);
-  const overhead = dialog.locator(':scope > [data-view="top"]');
-  await expect(overhead).toBeHidden();
-  await expect(overhead.locator('span')).toHaveCount(0);
-  await expect(
-    dialog.getByText('Be the first to share your cookie moment.'),
-  ).toBeVisible();
-  await expect(dialog.getByRole('article')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Close cookie jar' }).click();
-
+  const reviews = customerReviews(page);
+  const invitation = reviews.getByText(
+    'Be the first to share your cookie moment.',
+  );
+  await expect(invitation).toBeVisible();
+  await expect(reviews.getByRole('article')).toHaveCount(0);
   await fill(page);
   await verify(page);
   await page.getByRole('button', { name: /Share a little love/ }).click();
-  await expect(sideCookies.first()).toBeVisible();
-  const filledJar = await openJar(page);
-  await expect(
-    filledJar.getByRole('article').getByText(demoName),
-  ).toBeVisible();
+  await expect(reviews.getByRole('article').getByText(demoName)).toBeVisible();
+  await expect(invitation).toBeHidden();
 });
 
 test('a blocked verification script quietly disables sharing and preserves the draft', async ({
@@ -482,11 +381,11 @@ test('a rate limit keeps its message and accepts a fresh verification for anothe
   expect(submissions()).toBe(2);
 });
 
-test('verification fits the form as the review layout changes columns', async ({
+test('the review panel aligns with the submission form across breakpoints', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await setup(page);
+  await setup(page, { reviewCount: 20 });
   await fill(page);
   await page.getByRole('textbox', { name: 'Your name' }).fill('   ');
   await verify(page);
@@ -496,17 +395,18 @@ test('verification fits the form as the review layout changes columns', async ({
   await expect(status).toContainText('Please add your name');
   for (const width of [320, 390, 900, 901, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
-    const [form, heading, jar, field, verification, notice] = await Promise.all(
-      [
-        page.locator('.review-form'),
-        page.locator('.reviews-heading'),
-        page.getByRole('button', { name: 'Open the cookie jar' }),
-        page.getByRole('textbox', { name: 'Your name' }),
-        widget,
-        status,
-      ].map((locator) => locator.boundingBox()),
-    );
-    if (!form || !heading || !jar || !field || !verification || !notice)
+    const [form, heading, panel, field, verification, notice] =
+      await Promise.all(
+        [
+          page.locator('.review-form'),
+          page.locator('.reviews-heading'),
+          page.locator('.review-panel'),
+          page.getByRole('textbox', { name: 'Your name' }),
+          widget,
+          status,
+        ].map((locator) => locator.boundingBox()),
+      );
+    if (!form || !heading || !panel || !field || !verification || !notice)
       throw new Error('Review layout is missing');
     expect(form.x).toBeGreaterThanOrEqual(0);
     expect(form.x + form.width).toBeLessThanOrEqual(width);
@@ -521,18 +421,16 @@ test('verification fits the form as the review layout changes columns', async ({
       expect(form.x).toBeLessThan(width * 0.14);
       expect(form.width).toBeGreaterThan(width * 0.3);
     }
+    expect(form.x).toBeCloseTo(heading.x, 0);
+    expect(form.y).toBeGreaterThanOrEqual(heading.y + heading.height);
+    expect(panel.width).toBeCloseTo(form.width, 0);
     if (width <= 900) {
-      expect(form.x).toBeCloseTo(heading.x, 0);
-      expect(jar.x).toBeCloseTo(heading.x, 0);
-      expect(jar.y).toBeGreaterThanOrEqual(heading.y + heading.height);
-      expect(form.y).toBeGreaterThanOrEqual(jar.y + jar.height);
+      expect(panel.x).toBeCloseTo(form.x, 0);
+      expect(panel.y).toBeGreaterThanOrEqual(form.y + form.height);
     } else {
-      expect(form.y).toBeGreaterThanOrEqual(heading.y + heading.height);
-      expect(form.x).toBeCloseTo(heading.x, 0);
-      expect(jar.y).toBeCloseTo(form.y, 0);
-      expect(jar.height).toBeCloseTo(form.height, 0);
-      expect(jar.width).toBeCloseTo(form.width, 0);
-      const columnGap = jar.x - (form.x + form.width);
+      expect(panel.y).toBeCloseTo(form.y, 0);
+      expect(panel.height).toBeCloseTo(form.height, 0);
+      const columnGap = panel.x - (form.x + form.width);
       expect(columnGap).toBeGreaterThan(0);
       expect(columnGap).toBeLessThanOrEqual(32);
     }
@@ -557,8 +455,9 @@ test('stored hostile review fields remain text after submission and reload', asy
   await page.getByRole('button', { name: /Share a little love/ }).click();
   for (const reload of [false, true]) {
     if (reload) await page.reload();
-    const dialog = await openJar(page);
-    const review = dialog.getByRole('article').filter({ hasText: text });
+    const review = customerReviews(page)
+      .getByRole('article')
+      .filter({ hasText: text });
     await expect(review).toBeVisible();
     await expect(review.locator('blockquote')).toHaveText(`“${text}”`);
     await expect(review.getByText(name, { exact: true })).toBeVisible();
@@ -594,8 +493,7 @@ for (const { name, text } of injectionPayloads) {
       await dialog.dismiss();
     });
     await page.goto('/#reviews');
-    const dialog = await openJar(page);
-    const review = dialog.getByRole('article');
+    const review = customerReviews(page).getByRole('article');
     await expect(review.locator('blockquote')).toHaveText(`“${text}”`);
     await expect(
       review.locator('script, img, iframe, a, [onerror], [onload]'),
@@ -612,18 +510,17 @@ test('returning to the tab reflects a removed review and a reload keeps it remov
 }) => {
   await page.clock.install();
   await setup(page);
-  const dialog = await openJar(page);
+  const reviews = customerReviews(page);
   await page.route(api, (route) => route.fulfill({ json: [] }));
   await page.clock.fastForward(10);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(
-    dialog.getByText('Be the first to share', { exact: false }),
+    reviews.getByText('Be the first to share', { exact: false }),
   ).toBeVisible();
-  await expect(dialog.getByRole('article')).toHaveCount(0);
+  await expect(reviews.getByRole('article')).toHaveCount(0);
   await page.reload();
-  const reloadedDialog = await openJar(page);
   await expect(
-    reloadedDialog.getByText('Be the first to share', { exact: false }),
+    reviews.getByText('Be the first to share', { exact: false }),
   ).toBeVisible();
 });
 
@@ -640,18 +537,16 @@ test('publishing after a failed refresh keeps old reviews hidden', async ({
     window.dispatchEvent(new Event('offline'));
     window.dispatchEvent(new Event('online'));
   });
-  const dialog = await openJar(page);
+  const reviews = customerReviews(page);
   await expect(
-    dialog.getByText('We couldn’t load reviews.', { exact: false }),
+    reviews.getByText('We couldn’t load reviews.', { exact: false }),
   ).toBeVisible();
-  await expect(dialog.getByRole('article')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Close cookie jar' }).click();
+  await expect(reviews.getByRole('article')).toHaveCount(0);
   await fill(page);
   await verify(page);
   await page.getByRole('button', { name: /Share a little love/ }).click();
-  const reopenedDialog = await openJar(page);
-  await expect(reopenedDialog.getByText(demoName)).toBeVisible();
-  await expect(reopenedDialog.getByRole('article')).toHaveCount(1);
+  await expect(reviews.getByText(demoName)).toBeVisible();
+  await expect(reviews.getByRole('article')).toHaveCount(1);
 });
 
 test('failed reads remain visible without automatic retries', async ({
@@ -664,9 +559,10 @@ test('failed reads remain visible without automatic retries', async ({
       reads++;
   });
   await setup(page, { loadFailed: true });
-  const dialog = await openJar(page);
   await expect(
-    dialog.getByText('We couldn’t load reviews.', { exact: false }),
+    customerReviews(page).getByText('We couldn’t load reviews.', {
+      exact: false,
+    }),
   ).toBeVisible();
   await page.clock.fastForward(60_000);
   expect(reads).toBe(1);
@@ -695,10 +591,10 @@ test('a slow initial read cannot replace a confirmed submission or cause another
   } finally {
     release();
   }
-  const dialog = await openJar(page);
-  await expect(dialog.getByText('Loading sweet words…')).toBeHidden();
+  const reviews = customerReviews(page);
+  await expect(reviews.getByText('Loading sweet words…')).toBeHidden();
   await expect(
-    dialog.getByRole('article').filter({ hasText: demoText }),
+    reviews.getByRole('article').filter({ hasText: demoText }),
   ).toBeVisible();
   expect(submissions()).toBe(1);
   expect(reads).toBe(1);
