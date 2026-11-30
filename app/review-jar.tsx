@@ -3,12 +3,9 @@
 import { useRef } from 'react';
 import Image from 'next/image';
 import { ArrowUpRight, Star, X } from 'lucide-react';
-import jarBody from '../images/reviews/jar-body.webp';
-import emptyJarBody from '../images/reviews/empty-jar-body.webp';
 import jarLid from '../images/reviews/jar-lid.webp';
-import insideJar from '../images/reviews/inside-cookie-jar.webp';
-import insideEmptyJar from '../images/reviews/inside-empty-jar.webp';
 import { reviewsConfigured, type Review } from '@/lib/reviews';
+import JarGlass from './review-jar-glass';
 import styles from './review-jar.module.css';
 
 type ReviewJarProps = {
@@ -23,11 +20,10 @@ export default function ReviewJar({
   loadError,
 }: ReviewJarProps) {
   const trigger = useRef<HTMLButtonElement>(null);
-  const mouth = useRef<HTMLImageElement>(null);
+  const mouth = useRef<HTMLSpanElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
-  const isEmpty =
-    reviewsConfigured && !loading && !loadError && reviews.length === 0;
-  const interior = isEmpty ? insideEmptyJar : insideJar;
+  const hasReviews = reviews.length > 0;
+  const isEmpty = reviewsConfigured && !loading && !loadError && !hasReviews;
 
   function openJar() {
     const popup = dialog.current;
@@ -55,18 +51,12 @@ export default function ReviewJar({
         onClick={openJar}
       >
         <span className={styles.jarArt} aria-hidden="true">
-          <Image
-            src={isEmpty ? emptyJarBody : jarBody}
-            alt=""
-            className={styles.body}
-            draggable={false}
-          />
-          <Image
+          <JarGlass view="side" filled={hasReviews} className={styles.body} />
+          <JarGlass
             ref={mouth}
-            src={interior}
-            alt=""
+            view="top"
+            filled={hasReviews}
             className={styles.mouth}
-            draggable={false}
           />
           <Image src={jarLid} alt="" className={styles.lid} draggable={false} />
         </span>
@@ -83,11 +73,10 @@ export default function ReviewJar({
         closedby="any"
         onClose={() => trigger.current?.focus({ preventScroll: true })}
       >
-        <Image
-          src={interior}
-          alt=""
+        <JarGlass
+          view="top"
+          filled={hasReviews}
           className={styles.openingView}
-          draggable={false}
         />
         <div className={styles.dialogContent}>
           <div className={styles.dialogHeader}>
@@ -114,16 +103,12 @@ export default function ReviewJar({
             )}
             {isEmpty && (
               <div className={styles.emptyState}>
-                <Image
-                  src={insideEmptyJar}
-                  alt=""
-                  className={styles.emptyGlass}
-                />
+                <JarGlass view="top" className={styles.emptyGlass} />
                 <p>Be the first to share your cookie moment.</p>
               </div>
             )}
             {!reviewsConfigured && <p>Reviews are coming soon.</p>}
-            {reviews.length > 0 && (
+            {hasReviews && (
               <div className={styles.list}>
                 {reviews.map((review) => (
                   <article className={styles.card} key={review.id}>

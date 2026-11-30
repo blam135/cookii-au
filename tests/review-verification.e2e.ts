@@ -221,6 +221,40 @@ test('short and full-length reviews have the same round cookie', async ({
   expect(photos[1]).toEqual(photos[0]);
 });
 
+test('the jar, its opening and the review bands share one cookie PNG', async ({
+  page,
+}) => {
+  const downloads: string[] = [];
+  page.on('request', (request) => {
+    if (
+      /\/review-cookie(?:\.[^/]+)?\.png$/.test(new URL(request.url()).pathname)
+    )
+      downloads.push(request.url());
+  });
+  await setup(page, { reviewCount: 2 });
+  const trigger = page.getByRole('button', { name: 'Open the cookie jar' });
+  const dialog = await openJar(page);
+  const image = await dialog
+    .getByRole('article')
+    .first()
+    .evaluate((card) => getComputedStyle(card, '::before').backgroundImage);
+  await expect.poll(() => downloads).toHaveLength(1);
+  expect(image).toBe(`url("${downloads[0]}")`);
+  for (const glass of [
+    trigger.locator('[data-view="side"]'),
+    trigger.locator('[data-view="top"]'),
+    dialog.locator(':scope > [data-view="top"]'),
+  ]) {
+    const layers = await glass
+      .locator(':scope > span > span')
+      .evaluateAll((cookies) =>
+        cookies.map((cookie) => getComputedStyle(cookie).backgroundImage),
+      );
+    expect(layers.length).toBeGreaterThan(1);
+    expect(new Set(layers)).toEqual(new Set([image]));
+  }
+});
+
 test('hover lifts the lid and the jar can be dismissed and reopened during entry', async ({
   page,
 }) => {
@@ -254,9 +288,12 @@ test('the empty jar opens with reduced motion and fills after the first review',
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await setup(page, { reviewCount: 0 });
   const trigger = page.getByRole('button', { name: 'Open the cookie jar' });
-  await expect(trigger.locator('img[src*="empty-jar-body"]')).toBeVisible();
+  const sideCookies = trigger.locator('[data-view="side"] > span > span');
+  await expect(sideCookies).toHaveCount(0);
   const dialog = await openJar(page);
-  await expect(dialog.locator(':scope > img')).toBeHidden();
+  const overhead = dialog.locator(':scope > [data-view="top"]');
+  await expect(overhead).toBeHidden();
+  await expect(overhead.locator('span')).toHaveCount(0);
   await expect(
     dialog.getByText('Be the first to share your cookie moment.'),
   ).toBeVisible();
@@ -266,7 +303,7 @@ test('the empty jar opens with reduced motion and fills after the first review',
   await fill(page);
   await verify(page);
   await page.getByRole('button', { name: /Share a little love/ }).click();
-  await expect(trigger.locator('img[src*="empty-jar-body"]')).toHaveCount(0);
+  await expect(sideCookies.first()).toBeVisible();
   const filledJar = await openJar(page);
   await expect(
     filledJar.getByRole('article').getByText(demoName),

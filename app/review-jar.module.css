@@ -28,6 +28,70 @@
   pointer-events: none;
 }
 
+.glass {
+  position: relative;
+  display: block;
+  background: var(--glass-photo) center / contain no-repeat;
+  isolation: isolate;
+}
+
+.glass[data-view='side'] {
+  --glass-photo: url('../images/reviews/empty-jar-body.webp');
+  aspect-ratio: 624 / 557;
+}
+
+.glass[data-view='top'] {
+  --glass-photo: url('../images/reviews/inside-empty-jar.webp');
+  aspect-ratio: 1;
+}
+
+.pile,
+.pile > span {
+  position: absolute;
+}
+
+.pile {
+  overflow: hidden;
+}
+
+.glass[data-view='side'] .pile {
+  inset: 21% 5.5% 8%;
+  border-radius: 29% 29% 21% 21% / 30% 30% 19% 19%;
+}
+
+.glass[data-view='side']:has(.pile)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: inherit;
+  filter: brightness(0.56) contrast(7);
+  mix-blend-mode: screen;
+  opacity: 0.35;
+}
+
+.glass[data-view='top'] .pile {
+  inset: 9%;
+  border-radius: 50%;
+}
+
+.glass[data-view='top'] .pile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse, transparent 52%, #44271266 100%);
+}
+
+.pile > span,
+.card::before {
+  background: url('../images/reviews/review-cookie.png') center / contain
+    no-repeat;
+}
+
+.pile > span {
+  aspect-ratio: 1;
+  filter: drop-shadow(0 2px 1px #603e2a) drop-shadow(0 3px 3px #2d180d80);
+}
+
 .body,
 .mouth,
 .lid {
@@ -46,7 +110,8 @@
   left: 16.5%;
   top: 24.7%;
   width: 67%;
-  height: 8.3%;
+  transform: scaleY(0.1425);
+  transform-origin: top;
 }
 
 .lid {
@@ -243,9 +308,6 @@
   align-self: start;
   width: min(80%, 16rem);
   aspect-ratio: 1;
-  border-radius: 50%;
-  background: url('../images/reviews/review-cookie.jpg') 48% 59% / 133% auto
-    no-repeat;
 }
 
 .wrapper {
