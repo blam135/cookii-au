@@ -123,9 +123,7 @@ export default function Reviews() {
         <header className="reviews-heading" data-reveal>
           <p className="eyebrow">Little notes, big smiles</p>
           <h2 id="reviews-heading">
-            Sweet words.
-            <br />
-            <em>Happy crumbs.</em>
+            Sweet words. <em>Happy crumbs.</em>
           </h2>
           <p>A few kind words from the cookie jar.</p>
         </header>

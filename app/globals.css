@@ -204,11 +204,9 @@ footer > a:last-child { justify-self: end; font-family: var(--font-mono); font-s
 .reviews-heading > p:last-child { margin: 1.15rem 0 0; color: #62594e; line-height: 1.6; }
 .reviews-layout {
   display: grid;
-  grid-template-areas: "form heading" "form jar";
-  grid-template-columns: minmax(23rem, .85fr) minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
-  align-items: start;
-  gap: 1.75rem clamp(2rem, 5vw, 5rem);
+  grid-template-areas: "heading heading" "form jar";
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.75rem clamp(1.25rem, 2.25vw, 2rem);
   max-width: 88rem;
   margin-inline: auto;
 }
@@ -241,7 +239,8 @@ footer > a:last-child { justify-self: end; font-family: var(--font-mono); font-s
   .reviews-section { padding-inline: clamp(2rem, 5vw, 6rem); }
 }
 @media (max-width: 900px) {
-  .reviews-layout { grid-template-areas: "heading" "jar" "form"; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 1.5rem; max-width: 38rem; }
+  .reviews-layout { grid-template-areas: "heading" "jar" "form"; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; max-width: 38rem; }
+  .reviews-heading h2 em { display: block; }
   .review-field input, .review-field textarea { font-size: 1rem; }
 }
 

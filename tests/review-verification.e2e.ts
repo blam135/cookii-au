@@ -201,6 +201,26 @@ test('scrolls wrapped reviews in the jar on mobile and closes with Escape', asyn
   ).toBeFocused();
 });
 
+test('short and full-length reviews have the same round cookie', async ({
+  page,
+}) => {
+  await setup(page, { reviewCount: 2 });
+  const dialog = await openJar(page);
+  const photos = await dialog.getByRole('article').evaluateAll((cards) =>
+    cards.map((card) => {
+      const photo = getComputedStyle(card, '::before');
+      return {
+        width: parseFloat(photo.width),
+        height: parseFloat(photo.height),
+      };
+    }),
+  );
+  expect(photos).toHaveLength(2);
+  expect(photos[0].width).toBeGreaterThan(0);
+  expect(photos[0].height).toBeCloseTo(photos[0].width, 0);
+  expect(photos[1]).toEqual(photos[0]);
+});
+
 test('hover lifts the lid and the jar can be dismissed and reopened during entry', async ({
   page,
 }) => {
@@ -363,10 +383,14 @@ test('verification fits the form as the review layout changes columns', async ({
       expect(jar.y).toBeGreaterThanOrEqual(heading.y + heading.height);
       expect(form.y).toBeGreaterThanOrEqual(jar.y + jar.height);
     } else {
-      expect(form.y).toBeCloseTo(heading.y, 0);
-      expect(heading.x).toBeGreaterThanOrEqual(form.x + form.width);
-      expect(jar.x).toBeCloseTo(heading.x, 0);
-      expect(jar.y).toBeGreaterThanOrEqual(heading.y + heading.height);
+      expect(form.y).toBeGreaterThanOrEqual(heading.y + heading.height);
+      expect(form.x).toBeCloseTo(heading.x, 0);
+      expect(jar.y).toBeCloseTo(form.y, 0);
+      expect(jar.height).toBeCloseTo(form.height, 0);
+      expect(jar.width).toBeCloseTo(form.width, 0);
+      const columnGap = jar.x - (form.x + form.width);
+      expect(columnGap).toBeGreaterThan(0);
+      expect(columnGap).toBeLessThanOrEqual(32);
     }
   }
 });

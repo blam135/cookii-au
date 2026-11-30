@@ -225,6 +225,7 @@
 
 .card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   min-width: 0;
   --wrapper: #f4e4cc;
@@ -236,24 +237,25 @@
   --wrapper-edge: #dec1b2;
 }
 
-.card::before,
-.card::after {
+.card::before {
   content: '';
+  grid-area: 1 / 1;
+  align-self: start;
   width: min(80%, 16rem);
-  aspect-ratio: 5 / 2;
-  background: url('../images/reviews/chocolate-chunk-cookie.webp') center top /
-    100% auto no-repeat;
-}
-
-.card::after {
-  background-position: center bottom;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: url('../images/reviews/review-cookie.jpg') 48% 59% / 133% auto
+    no-repeat;
 }
 
 .wrapper {
+  grid-area: 1 / 1;
+  align-self: center;
   position: relative;
   z-index: 1;
   width: 100%;
-  padding: 1.25rem clamp(0.85rem, 3vw, 1.5rem);
+  margin-block: min(15%, 2.5rem);
+  padding: 0.8rem clamp(0.85rem, 3vw, 1.5rem);
   border: 1px solid var(--wrapper-edge);
   border-radius: 0.4rem;
   background: linear-gradient(
@@ -267,8 +269,8 @@
 }
 
 .wrapper blockquote {
-  margin: 0.65rem 0 0.8rem;
-  font: 600 clamp(1.3rem, 3vw, 1.55rem) / 1.3 var(--font-display);
+  margin: 0.45rem 0 0.55rem;
+  font: 600 clamp(1.125rem, 2.5vw, 1.35rem) / 1.3 var(--font-display);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
