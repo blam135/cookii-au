@@ -7,7 +7,7 @@ import { useController, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 
-import ReviewJar from './review-jar';
+import ReviewList from './review-list';
 import ReviewStatus from './review-status';
 import ReviewVerification, {
   useReviewVerification,
@@ -124,9 +124,8 @@ export default function Reviews() {
           <h2 id="reviews-heading">
             Sweet words. <em>Happy crumbs.</em>
           </h2>
-          <p>A few kind words from the cookie jar.</p>
+          <p>A few kind words from our customers.</p>
         </header>
-        <ReviewJar reviews={reviews} loading={loading} loadError={loadError} />
         <form
           className="review-form"
           onSubmit={submit}
@@ -214,6 +213,7 @@ export default function Reviews() {
               : 'Review submissions will open soon.'}
           </p>
         </form>
+        <ReviewList reviews={reviews} loading={loading} loadError={loadError} />
       </div>
     </section>
   );

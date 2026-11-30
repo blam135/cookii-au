@@ -33,7 +33,7 @@
   ],
   "overrides": [
     {
-      "files": ["app/review-jar.tsx"],
+      "files": ["app/review-list.tsx"],
       "rules": {
         "jsx-a11y/no-noninteractive-tabindex": ["error", { "tags": ["section"] }]
       }
