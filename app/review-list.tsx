@@ -1,4 +1,7 @@
+'use client';
+
 import { Star } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { reviewsConfigured, type Review } from '@/lib/reviews';
 
 export default function ReviewList({
@@ -10,6 +13,17 @@ export default function ReviewList({
   loading: boolean;
   loadError: boolean;
 }) {
+  const [scrolling, setScrolling] = useState(false);
+  const idleTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(idleTimer.current), []);
+
+  function showScrollbar() {
+    setScrolling(true);
+    window.clearTimeout(idleTimer.current);
+    idleTimer.current = window.setTimeout(() => setScrolling(false), 650);
+  }
+
   return (
     <div className="review-panel">
       <h3 id="customer-reviews-title">Customer reviews</h3>
@@ -17,6 +31,8 @@ export default function ReviewList({
         className="review-list"
         aria-labelledby="customer-reviews-title"
         tabIndex={reviews.length > 0 ? 0 : undefined}
+        data-scrolling={scrolling || undefined}
+        onScroll={showScrollbar}
       >
         {loading && <output>Loading sweet words…</output>}
         {loadError && (
