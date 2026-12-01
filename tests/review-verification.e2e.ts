@@ -232,6 +232,29 @@ for (const width of [390, 1440]) {
   });
 }
 
+test('the page stops at the footer with a full review list', async ({
+  page,
+}) => {
+  await setup(page, { reviewCount: 20 });
+  await expect(customerReviews(page).getByRole('article')).toHaveCount(20);
+  const footer = page.locator('footer');
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const gap = await footer.evaluate((element) => {
+      window.scrollTo({
+        top: document.documentElement.scrollHeight,
+        behavior: 'instant',
+      });
+      return (
+        document.documentElement.clientHeight -
+        element.getBoundingClientRect().bottom
+      );
+    });
+    expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+  }
+});
+
 test('an empty list shows the invitation and displays the first submitted review inline', async ({
   page,
 }) => {

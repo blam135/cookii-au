@@ -221,7 +221,7 @@ footer > a:last-child { justify-self: end; font-family: var(--font-mono); font-s
 .review-list:focus-visible { outline: 2px solid var(--cocoa); outline-offset: 3px; }
 .review-list > :is(p, output) { margin: 0; color: #62594e; line-height: 1.55; }
 .review-card + .review-card { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid #c5af9b; }
-.review-stars { display: inline-flex; gap: .25rem; color: var(--cocoa); }
+.review-stars { position: relative; display: inline-flex; gap: .25rem; color: var(--cocoa); }
 .review-rating-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .review-card blockquote { margin: .5rem 0 .65rem; font-family: var(--font-display); font-size: clamp(1.25rem, 1.8vw, 1.6rem); font-weight: 500; line-height: 1.35; }
 .review-author { margin: 0; font-size: .8rem; font-weight: 600; }
