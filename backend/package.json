@@ -13,17 +13,17 @@
     "lint": "oxlint --config ../.oxlintrc.json src scripts tests playwright.config.ts"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261121.1",
+    "@cloudflare/workers-types": "5.20261129.1",
     "@playwright/test": "1.65.1",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "esbuild": "0.28.2",
     "miniflare": "5.20261119.0-beta",
     "typescript": "7.0.2",
-    "wrangler": "4.166.0"
+    "wrangler": "4.169.1"
   },
   "dependencies": {
     "@notionhq/client": "5.32.0",
-    "hono": "4.13.22",
+    "hono": "4.13.23",
     "zod": "4.6.7"
   }
 }
