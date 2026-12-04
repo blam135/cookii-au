@@ -28,12 +28,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Initialize security analysis
-        uses: github/codeql-action/init@776237d428f23fefc3d9e0fe1962921cbcd53e17 # v4
+        uses: github/codeql-action/init@7bac640ac6f64ac363059485c29a32930e1abf66 # v4
         with:
           languages: javascript-typescript
           build-mode: none
           config-file: ./.github/codeql/security.yml
       - name: Analyze application data flows
-        uses: github/codeql-action/analyze@776237d428f23fefc3d9e0fe1962921cbcd53e17 # v4
+        uses: github/codeql-action/analyze@7bac640ac6f64ac363059485c29a32930e1abf66 # v4
         with:
           category: /language:javascript-typescript
